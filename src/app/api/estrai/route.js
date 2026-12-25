@@ -3,8 +3,6 @@ import * as cheerio from 'cheerio';
 import { GoogleGenAI, Type } from '@google/genai';
 import { supabase } from '@/lib/supabase';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
 export async function POST(request) {
   try {
     const { url } = await request.json();
@@ -12,11 +10,24 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Inserisci un URL valido' }, { status: 400 });
     }
 
+    if (!process.env.GEMINI_API_KEY) {
+      return NextResponse.json({ error: 'Chiave GEMINI_API_KEY mancante su Vercel' }, { status: 500 });
+    }
+
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8'
       }
     });
+
+    if (!res.ok) {
+      return NextResponse.json({ error: `Il sito della ricetta ha bloccato l'accesso (Codice ${res.status})` }, { status: 400 });
+    }
+
     const html = await res.text();
     const $ = cheerio.load(html);
     $('script, style, nav, footer, header, aside, iframe').remove();
@@ -76,11 +87,13 @@ ${testoPulito}`;
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      return NextResponse.json({ error: `Errore Supabase: ${error.message}` }, { status: 500 });
+    }
 
     return NextResponse.json(data);
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ error: 'Errore durante l\'estrazione della ricetta' }, { status: 500 });
+    return NextResponse.json({ error: `Dettaglio errore: ${err.message}` }, { status: 500 });
   }
 }
